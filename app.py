@@ -28,15 +28,6 @@ screen_share = components.declare_component("aeroguard_screen_share", path=str(R
 
 st.set_page_config(page_title="AeroGuard | Traffic Intelligence", page_icon="🛰️", layout="wide")
 inject_styles()
-with st.sidebar:
-    st.markdown("<div class='brand-mark'>✦</div><h2 class='brand-title'>AEROGUARD</h2><p class='muted'>AERIAL TRAFFIC INTELLIGENCE</p>", unsafe_allow_html=True)
-    st.divider()
-    st.markdown("### Mission console")
-    st.caption("AERIAL MODEL · LOCAL ANALYSIS")
-    st.info("AeroGuard flags possible traffic cues for a person to check. It cannot confirm an accident or control the drone.")
-    st.markdown("---")
-    st.caption("LOCAL SCREEN ANALYSIS · NO DRONE CONTROL")
-
 state = st.session_state
 if "board" not in state:
     state.board = Controller()
@@ -44,26 +35,36 @@ if "board" not in state:
     state.dispatcher = Dispatcher()
 board = state.board
 with st.sidebar:
-    st.subheader("Intersection signal")
-    ports = board.ports()
-    port = st.selectbox("Serial port", ["Virtual hardware"] + ports)
-    if st.button("Disconnect" if board.port else "Connect", disabled=not board.port and port=="Virtual hardware"):
-        try:
-            if board.port:
-                board.disconnect()
-            else:
-                board.connect(port)
-            st.rerun()
-        except OSError as exc:
-            st.error(str(exc))
-    if st.button("Test LEDs", disabled=state.traffic.alarm):
-        for cmd in "GYR":
-            board.send(cmd,state.traffic.em.elapsed)
-            time.sleep(.3)
-    threshold = st.number_input("Idle threshold (px/s)",1,100,18)
-    with st.expander("Roadway zone"):
+    st.markdown("<div class='side-brand'><span class='brand-mark'>✦</span><div><div class='brand-title'>AeroGuard</div><div class='side-subtitle'>TRAFFIC MONITOR</div></div></div>", unsafe_allow_html=True)
+    st.markdown("<div class='side-status'><span class='side-status-dot'></span> LOCAL ANALYSIS · READY</div>", unsafe_allow_html=True)
+    st.markdown("<div class='side-note'>Possible traffic cues are review prompts. Check the source video before drawing conclusions.</div>", unsafe_allow_html=True)
+    with st.expander("Camera settings", expanded=False):
+        threshold = st.number_input("Motion threshold (px/s)",1,100,18)
+        st.caption("Optional roadway filter")
         roadway = (st.slider("Horizontal range (%)",0,100,(0,100)),st.slider("Vertical range (%)",0,100,(0,100)))
-    live_calls = st.checkbox("Send calls and texts to configured demo phone",value=False)
+    with st.expander("Intersection hardware", expanded=False):
+        ports = board.ports()
+        port = st.selectbox("Serial port", ["Virtual hardware"] + ports)
+        if st.button("Disconnect" if board.port else "Connect", disabled=not board.port and port=="Virtual hardware", use_container_width=True):
+            try:
+                if board.port:
+                    board.disconnect()
+                else:
+                    board.connect(port)
+                st.rerun()
+            except OSError as exc:
+                st.error(str(exc))
+        if st.button("Test LEDs", disabled=state.traffic.alarm, use_container_width=True):
+            for cmd in "GYR":
+                board.send(cmd,state.traffic.em.elapsed)
+                time.sleep(.3)
+    with st.expander("Demo tools", expanded=False):
+        live_calls = st.checkbox("Send demo call and text",value=False,help="Off by default. Uses the demo contact configured for this app.")
+        if st.button("Simulate crash (C)", key="demo_crash", disabled=state.traffic.frame is None or state.traffic.alarm, use_container_width=True):
+            state.traffic.trigger(board,state.dispatcher,live_calls,"Manual demo trigger")
+        if st.button("Reset alarm", use_container_width=True):
+            state.traffic.alarm = False
+            board.send("N",state.traffic.em.elapsed)
     components.html("""<script>
     const host=window.parent, doc=host.document;
     function trigger(e) {
@@ -77,14 +78,9 @@ with st.sidebar:
     doc.addEventListener("keydown",trigger,true);
     window.addEventListener("pagehide",()=>doc.removeEventListener("keydown",trigger,true));
     </script>""",height=0)
-    if st.button("Reset alarm"):
-        state.traffic.alarm = False
-        board.send("N",state.traffic.em.elapsed)
 
 def show_signal():
     run = state.traffic
-    if st.button("Simulate crash (C)", key="demo_crash", disabled=state.traffic.frame is None or state.traffic.alarm):
-        state.traffic.trigger(board,state.dispatcher,live_calls,"Manual demo trigger")
     signal = {"G":"🟢 Green","Y":"🟡 Yellow","R":"🔴 Red","C":"🔴 Emergency strobe · buzzer on"}[board.state]
     st.write(signal, " · ",board.port.port if board.port else "Virtual hardware")
     if board.error:
