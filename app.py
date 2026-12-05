@@ -31,7 +31,7 @@ inject_styles()
 with st.sidebar:
     st.markdown("<div class='brand-mark'>✦</div><h2 class='brand-title'>AEROGUARD</h2><p class='muted'>AERIAL TRAFFIC INTELLIGENCE</p>", unsafe_allow_html=True)
     st.divider()
-    st.markdown("### Live review")
+    st.markdown("### Mission console")
     st.caption("AERIAL MODEL · LOCAL ANALYSIS")
     st.info("AeroGuard flags possible traffic cues for a person to check. It cannot confirm an accident or control the drone.")
     st.markdown("---")
@@ -116,8 +116,8 @@ def show_signal():
         st.image(run.report["snapshot"], width=320)
 
 render_header()
-st.markdown("## Live traffic")
-st.markdown("AeroGuard tracks vehicles in the scrcpy window with the selected aerial model. Live screening targets up to 10 frames per second, depending on computer speed.")
+st.markdown("<div id='live-traffic'></div><div class='section-kicker'>MONITOR</div><h2 class='section-title'>Live traffic</h2>", unsafe_allow_html=True)
+st.caption("Share the window showing your mirrored camera feed. AeroGuard analyzes sampled frames on this Mac and draws vehicle tracks for review.")
 native = sys.platform == "win32" and st.radio("Live source", ["scrcpy window", "Browser window share"], horizontal=True) == "scrcpy window"
 running = native and st.toggle("Show live scrcpy feed", value=True, key="scrcpy_enabled")
 
@@ -256,7 +256,8 @@ def live_panel():
         cols[2].metric("SAMPLED DETECTIONS", sum(st.session_state.live_counts.values()))
         mean_conf = sum(st.session_state.live_confidences) / len(st.session_state.live_confidences) if st.session_state.live_confidences else 0
         cols[3].metric("AVG. CONFIDENCE", f"{mean_conf:.0%}")
-        cols[4].metric("POTENTIAL FLAGS", len(st.session_state.live_alerts))
+        collision_cues = sum(a.get("event_type") == "potential_collision_cue" for a in st.session_state.live_alerts)
+        cols[4].metric("COLLISION CUES", collision_cues, help="Possible collision cues for human review; these do not confirm an accident.")
         st.caption("Counts update with each sampled frame. Detection observations are cumulative for this sharing session.")
         latest_count = sum(st.session_state.live_current_counts.values())
         if latest_count == 0:
@@ -267,9 +268,9 @@ def live_panel():
         type_labels = (("Cars", "car"), ("Trucks", "truck"), ("Buses", "bus"), ("Vans", "van"), ("Two-wheelers", "two_wheeler"))
         for col, (label, kind) in zip(count_cols, type_labels):
             col.metric(f"{label} in view", st.session_state.live_current_counts.get(kind, 0))
-        st.markdown("### Possible incident cues")
+        st.markdown("<div class='section-kicker'>FOR HUMAN REVIEW</div><h3 class='section-title'>Possible incident cues</h3>", unsafe_allow_html=True)
         render_alerts(st.session_state.live_alerts, "No possible incident cues flagged in this session so far. This does not confirm that the road is clear.")
-        st.caption("Screening cues include a vehicle staying still, a sharp movement drop, or overlapping vehicle tracks after a stop. These are review prompts, not confirmed accidents, and the model may still miss vehicles or events.")
+        st.caption("Collision cues require tracks moving closer, close contact, and a recent abrupt-stop signal. This is a visual heuristic, not a confirmed accident detector; ordinary traffic, perspective, occlusion, or tracking jitter can cause misses or false flags.")
         with st.expander("How to review a flag"):
             st.markdown("Check the shared video around the flagged moment. Look at the nearby traffic and road context, since a stopped vehicle may simply be waiting, parked, or stopped at a signal. AeroGuard does not decide whether a crash occurred or direct drone movement.")
     else:
@@ -279,7 +280,7 @@ def live_panel():
 live_panel()
 
 st.markdown("---")
-st.markdown("## Analyze a recorded clip")
+st.markdown("<div class='section-kicker'>REPLAY</div><h2 class='section-title'>Analyze a recorded clip</h2>", unsafe_allow_html=True)
 st.caption("Upload an MP4 or MOV for aerial vehicle detection. Recorded clips are screened at about 8 frames per second to finish sooner; very brief events between samples can be missed.")
 uploaded = st.file_uploader("Select road footage", type=["mp4", "mov"], help="Upload a recorded MP4 or MOV video. Processing runs locally.")
 if uploaded:
@@ -339,9 +340,9 @@ if uploaded:
 
 if uploaded and state.get("source_id") == upload_id and "result" in state:
     result = st.session_state.result
-    st.markdown("## Analysis overview")
+    st.markdown("<div class='section-kicker'>SESSION RESULTS</div><h2 class='section-title'>Analysis overview</h2>", unsafe_allow_html=True)
     render_summary(result)
-    st.markdown("## Possible incident cues")
+    st.markdown("<div class='section-kicker'>FOR HUMAN REVIEW</div><h3 class='section-title'>Possible incident cues</h3>", unsafe_allow_html=True)
     render_alerts(result.get("incidents", []))
     st.caption("A stationary vehicle flag is a screening signal only. A human reviewer should inspect the clip and surrounding context.")
 else:

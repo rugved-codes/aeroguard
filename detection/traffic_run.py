@@ -46,11 +46,8 @@ class TrafficRun:
             cv2.putText(frame,f"{speed:.0f}px/s" + (" IDLING" if idle else ""), (x,b),0,.5,(0,220,220),1)
         self.history,self.rows,self.frame = history,rows,frame
         self.level = self.em.update(rows,dt,board.state)
-        active_ids = {row.id for row in rows}
-        for alert in alerts:
-            if (alert["event_type"] == "potential_vehicle_interaction" and not self.alarm
-                    and {alert["track_id"], alert["other_track_id"]} <= active_ids):
-                self.trigger(board,dispatcher,live,"Potential vehicle interaction")
+        # Detector cues stay on screen for human review. They must not trigger
+        # an alarm, dispatch, or external calls automatically.
         board.update(self.level,self.alarm,False,self.em.elapsed)
 
     def trigger(self,board,dispatcher,live,reason):
