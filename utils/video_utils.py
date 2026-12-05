@@ -23,3 +23,11 @@ def validate_video(path: Path):
         return {"width": width, "height": height, "frames": frames, "fps": fps}
     finally:
         cap.release()
+
+
+def snapshot(frame):
+    from datetime import datetime, timezone
+    path = Path(__file__).resolve().parents[1] / "outputs" / ("crash_" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ") + ".jpg")
+    if not cv2.imwrite(str(path), frame, [cv2.IMWRITE_JPEG_QUALITY, 95]):
+        raise OSError("Could not save crash evidence")
+    return path

@@ -51,10 +51,10 @@ class IncidentAnalyzer:
         tracked = [item for item in observations if item.get("track_id") is not None]
         for index, first in enumerate(tracked):
             first_id = first["track_id"]
-            if first_id not in abrupt_now:
-                continue
             for second in tracked[index + 1:]:
                 second_id = second["track_id"]
+                if first_id not in abrupt_now and second_id not in abrupt_now:
+                    continue
                 pair = tuple(sorted((first_id, second_id)))
                 if first_id == second_id or pair in self.alerted_pairs or self._overlap(first["bbox"], second["bbox"]) < 0.25:
                     continue

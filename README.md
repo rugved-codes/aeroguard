@@ -112,3 +112,15 @@ AeroGuard does not operate the drone or determine that a collision happened. Use
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Arduino tabletop signal
+
+The UNO sketch in arduino/aeroguard_signal/aeroguard_signal.ino uses 115200 baud. Green, yellow and red LEDs connect through separate 220 ohm resistors to D8, D9 and D10 respectively, with each cathode connected to GND. Connect the piezo positive lead to D11 and the other lead to GND. In Arduino IDE select Arduino Uno and its USB port, upload the sketch, and close Serial Monitor. Select the same port under Intersection signal and click Connect. Test LEDs cycles green, yellow and red. Reset alarm returns the signal to red.
+
+The app extends green for queued traffic and uses three seconds of yellow. A possible vehicle interaction or the Simulate crash button (C) activates the board alarm and saves evidence. Standalone stationary flags still require review. Voice and SMS default to a simulation with local speech. To enable a training call, copy .env.example to .env, enter your Twilio settings and consenting demo phone, restart the app, and enable demo phone dispatch.
+
+The roadway zone controls which vehicle centers enter the queue and idling estimates. The aerial model groups two-wheelers together and reports vans separately. Emissions use motorcycle rates for two-wheelers and car rates for vans. Savings compare two simulated queues with the same arrivals and a one-vehicle-per-second discharge rate. The fixed baseline uses 30 seconds red and 30 seconds green. The 18-minute incident scenario is shown separately.
+
+### Demo timing
+
+Start with live traffic (0:00), show tracked vehicles and the queue (0:30), explain the changing light and estimated idling (1:15), trigger and reset a demo incident (2:00), then show the municipal projection (2:45) and close (3:20).

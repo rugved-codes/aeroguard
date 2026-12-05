@@ -70,7 +70,7 @@ class VehicleDetector:
                 cv2.putText(frame, tag, (x1 + 5, max(16, y1 - 7)), cv2.FONT_HERSHEY_SIMPLEX, .48, (10, 17, 30), 1, cv2.LINE_AA)
         return frame, observations, dict(counts), confidences
 
-    def process_video(self, input_path: Path, output_path: Path, progress_callback=None, inference_fps=8.0):
+    def process_video(self, input_path: Path, output_path: Path, progress_callback=None, inference_fps=8.0, sample_callback=None):
         cap = cv2.VideoCapture(str(input_path))
         if not cap.isOpened():
             raise ValueError("The video could not be opened by OpenCV.")
@@ -102,7 +102,10 @@ class VehicleDetector:
                 counts.update(frame_counts)
                 confidence_values.extend(frame_confidences)
                 ids.update(item["track_id"] for item in observations if item["track_id"] is not None)
+                previous_alerts = len(analyzer.alerts)
                 analyzer.update(frame_index, observations, timestamp_seconds=frame_index / fps)
+                if sample_callback:
+                    sample_callback(frame, observations, frame_index / fps, analyzer.alerts[previous_alerts:])
                 writer.write(frame)
                 sampled_frames += 1
                 frame_index += 1
