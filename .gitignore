@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.env
+
+# Model weights and generated or user-provided media
+*.pt
+*.onnx
+footage/**
+outputs/**
+!outputs/.gitkeep
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
