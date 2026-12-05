@@ -1,0 +1,64 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:transparent;color:#1d1d1f;font:14px -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif}
+    .row{display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px solid #e5e5ea;border-radius:14px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.035)}
+    button{background:#007aff;border:1px solid #007aff;border-radius:9px;color:white;padding:10px 15px;font-weight:650;cursor:pointer;white-space:nowrap}
+    button:hover{background:#0066d6}button.stop{background:#fff;color:#c93434;border-color:#e5e5ea}button:disabled{opacity:.55;cursor:wait}
+    #status{color:#3a3a3c;font-weight:600}#dot{width:9px;height:9px;border-radius:50%;background:#8e8e93;display:inline-block;margin-right:7px}#dot.on{background:#34c759;box-shadow:0 0 8px #34c759}
+    small{display:block;color:#6e6e73;margin-top:5px;line-height:1.4}
+    @media(max-width:600px){.row{align-items:flex-start;flex-wrap:wrap}button{flex:1}}
+  </style>
+</head>
+<body>
+  <div class="row">
+    <div style="flex:1"><span id="dot"></span><span id="status">Choose the window showing your phone’s bird’s-eye drone video.</span><small>Choose the separate phone video window in the macOS picker. Aerial vehicle screening runs locally at up to 4 frames per second.</small></div>
+    <button id="start">Share video window</button><button id="stop" class="stop" hidden>Stop sharing</button>
+  </div>
+  <video id="video" autoplay muted playsinline hidden></video><canvas id="canvas" hidden></canvas>
+  <script>
+    const statusEl=document.getElementById('status'), dot=document.getElementById('dot');
+    const startBtn=document.getElementById('start'), stopBtn=document.getElementById('stop');
+    const video=document.getElementById('video'), canvas=document.getElementById('canvas');
+    let stream=null, timer=null, seq=0, busy=false, startedAt=0;
+    const sessionId=globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const send=value=>window.parent.postMessage({isStreamlitMessage:true,type:'streamlit:setComponentValue',value,dataType:'json'},'*');
+    window.parent.postMessage({isStreamlitMessage:true,type:'streamlit:componentReady',apiVersion:1},'*');
+    window.parent.postMessage({isStreamlitMessage:true,type:'streamlit:setFrameHeight',height:96},'*');
+    function stopCapture(message='Screen sharing stopped.'){
+      if(timer){clearInterval(timer);timer=null}
+      if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+      dot.classList.remove('on');statusEl.textContent=message;startBtn.hidden=false;stopBtn.hidden=true;
+      send({session_id:sessionId,seq:++seq,state:'stopped'});
+    }
+    function sample(){
+      if(!stream||busy||video.readyState<2)return;
+      busy=true;
+      const scale=Math.min(1,960/video.videoWidth);
+      canvas.width=Math.max(1,Math.round(video.videoWidth*scale));
+      canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+      const ctx=canvas.getContext('2d',{alpha:false});ctx.drawImage(video,0,0,canvas.width,canvas.height);
+      const data=canvas.toDataURL('image/jpeg',0.72).split(',')[1];
+      send({session_id:sessionId,seq:++seq,state:'sharing',timestamp_seconds:(performance.now()-startedAt)/1000,width:canvas.width,height:canvas.height,jpeg:data});
+      busy=false;
+    }
+    startBtn.onclick=async()=>{
+      startBtn.disabled=true;
+      try{
+        stream=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:'window',frameRate:{ideal:8,max:8}},audio:false,preferCurrentTab:false,selfBrowserSurface:'exclude'});
+        video.srcObject=stream;await video.play();startedAt=performance.now();dot.classList.add('on');statusEl.textContent='Sharing is active · screening up to 4 frames per second.';
+        startBtn.hidden=true;stopBtn.hidden=false;stream.getVideoTracks()[0].addEventListener('ended',()=>stopCapture('Screen sharing ended.'));
+        timer=setInterval(sample,250);sample();
+      }catch(err){
+        statusEl.textContent=err.name==='NotAllowedError'?'Screen sharing was cancelled. Select the phone video window and allow sharing to begin.':
+          err.name==='InvalidStateError'?'Click Share video window directly, then select the phone video window in the picker.':
+          `Could not start screen sharing: ${err.message}`;
+      }
+      finally{startBtn.disabled=false}
+    };
+    stopBtn.onclick=()=>stopCapture();
+  </script>
+</body>
+</html>
