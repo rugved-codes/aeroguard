@@ -1,4 +1,4 @@
-﻿import time
+import time
 import serial
 from serial.tools import list_ports
 
@@ -30,7 +30,9 @@ class Controller:
         self.port = None
 
     def send(self, command, now):
+        fallback_time = now
         if self.port:
+            now = time.monotonic()
             try:
                 self.port.write((command+"\n").encode())
                 expected = {"G":"GREEN","R":"RED","N":"RED","Y":"YELLOW","C":"CRASH"}[command]
@@ -44,11 +46,12 @@ class Controller:
                 self.error = str(exc)
                 self.port.close()
                 self.port = None
+                now = fallback_time
         self.state = "R" if command=="N" else command
         self.since = now
 
     def update(self, level, crash, override, now):
-        age = now-self.since
+        age = (time.monotonic() if self.port else now)-self.since
         target = self.state
         if crash: target = "C"
         elif override: target = "G"
@@ -59,4 +62,3 @@ class Controller:
         if target!=self.state:
             self.send(target,now)
         return self.state
-

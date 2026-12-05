@@ -32,22 +32,28 @@ class ScrcpyCapture:
 
 
 _capture = None
+_capture_lock = threading.Lock()
 
 
 def sample_window():
+    with _capture_lock:
+        return _sample_window()
+
+
+def _sample_window():
     global _capture
     hwnd = ctypes.windll.user32.FindWindowW(None, "scrcpy")
     if not hwnd:
         raise RuntimeError("Open the scrcpy window to resume live tracking.")
     if ctypes.windll.user32.IsIconic(hwnd):
         raise RuntimeError("Restore the minimized scrcpy window to resume tracking.")
-    if _capture is None or _capture.window_handle != hwnd:
-        if _capture is not None:
+    if _capture is None or _capture.window_handle != hwnd or _capture.error:
+        if _capture is not None and not _capture.error:
             _capture.close()
         _capture = ScrcpyCapture(hwnd)
     with _capture.lock:
         sample = _capture.latest
-    if sample is None:
+    if sample is None or time.monotonic() - sample[0] > 3:
         raise RuntimeError("Waiting for the first scrcpy frame.")
-    return {"frame": sample[1], "state": "sharing", "session_id": str(hwnd),
+    return {"frame": sample[1].copy(), "state": "sharing", "session_id": str(hwnd),
             "seq": int(sample[0] * 1000), "timestamp_seconds": sample[0]}

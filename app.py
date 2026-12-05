@@ -3,8 +3,10 @@ from pathlib import Path
 import sys
 import time
 import json
+from uuid import uuid4
 from hardware.arduino_controller import Controller
-from detection.traffic_run import TrafficRun, Dispatcher
+from detection.traffic_run import TrafficRun
+from dispatch.emergency_dispatcher import Dispatcher
 import tempfile
 import base64
 from collections import Counter
@@ -75,14 +77,14 @@ with st.sidebar:
     doc.addEventListener("keydown",trigger,true);
     window.addEventListener("pagehide",()=>doc.removeEventListener("keydown",trigger,true));
     </script>""",height=0)
-    if st.button("Simulate crash (C)", key="demo_crash"):
-        state.traffic.trigger(board,state.dispatcher,live_calls,"Manual demo trigger")
     if st.button("Reset alarm"):
         state.traffic.alarm = False
         board.send("N",state.traffic.em.elapsed)
 
 def show_signal():
     run = state.traffic
+    if st.button("Simulate crash (C)", key="demo_crash", disabled=state.traffic.frame is None or state.traffic.alarm):
+        state.traffic.trigger(board,state.dispatcher,live_calls,"Manual demo trigger")
     signal = {"G":"🟢 Green","Y":"🟡 Yellow","R":"🔴 Red","C":"🔴 Emergency strobe · buzzer on"}[board.state]
     st.write(signal, " · ",board.port.port if board.port else "Virtual hardware")
     if board.error:
@@ -117,7 +119,7 @@ render_header()
 st.markdown("## Live traffic")
 st.markdown("AeroGuard tracks vehicles in the scrcpy window with the selected aerial model. Live screening targets up to 10 frames per second, depending on computer speed.")
 native = sys.platform == "win32" and st.radio("Live source", ["scrcpy window", "Browser window share"], horizontal=True) == "scrcpy window"
-running = native and st.toggle("Show live scrcpy feed", value=True)
+running = native and st.toggle("Show live scrcpy feed", value=True, key="scrcpy_enabled")
 
 @st.fragment(run_every=0.1 if running else None)
 def live_panel():
@@ -129,10 +131,14 @@ def live_panel():
         try:
             screen_data = sample_window()
         except Exception as exc:
+            if state.get("live_sharing") and not state.traffic.alarm:
+                board.send("R", state.traffic.em.elapsed)
             st.session_state.live_sharing = False
             st.warning(str(exc))
             return
     elif native:
+        if state.get("live_sharing") and not state.traffic.alarm:
+            board.send("R", state.traffic.em.elapsed)
         st.session_state.live_sharing = False
         st.caption("Live scrcpy feed paused.")
         return
@@ -174,12 +180,19 @@ def live_panel():
         if seq != st.session_state.live_last_seq:
             st.session_state.live_last_seq = seq
             if screen_data.get("state") == "stopped":
+                if not state.traffic.alarm:
+                    board.send("R", state.traffic.em.elapsed)
                 st.session_state.live_sharing = False
                 st.session_state.pop("live_frame_jpeg", None)
             elif screen_data.get("state") == "sharing" and ("frame" in screen_data or screen_data.get("jpeg")):
                 if not st.session_state.live_sharing:
+                    previous = state.traffic
                     state.traffic = TrafficRun()
-                    board.send("N",0)
+                    if previous.alarm:
+                        state.traffic.alarm = True
+                        state.traffic.report = previous.report
+                    else:
+                        board.send("N", 0)
                     st.session_state.pop("live_detector", None)
                     st.session_state.live_counts = Counter()
                     st.session_state.live_current_counts = Counter()
@@ -187,6 +200,7 @@ def live_panel():
                     st.session_state.live_confidences = []
                     st.session_state.live_alerts = []
                     st.session_state.live_frames = 0
+                    state.pop("live_time_origin", None)
                     st.session_state.live_analyzer = IncidentAnalyzer(fps=10, stationary_seconds=4.0)
                     st.session_state.pop("live_frame_jpeg", None)
                 st.session_state.live_sharing = True
@@ -207,7 +221,8 @@ def live_panel():
                         st.session_state.live_confidences.extend(confidences)
                         st.session_state.live_ids.update(o["track_id"] for o in observations if o["track_id"] is not None)
                         sample_time = float(screen_data.get("timestamp_seconds", st.session_state.live_frames / 10))
-                        st.session_state.live_analyzer.update(st.session_state.live_frames, observations, timestamp_seconds=sample_time)
+                        state.setdefault("live_time_origin", sample_time)
+                        st.session_state.live_analyzer.update(st.session_state.live_frames, observations, timestamp_seconds=sample_time - state.live_time_origin)
                         new_events = st.session_state.live_analyzer.alerts[len(st.session_state.live_alerts):]
                         state.traffic.update(annotated, observations, sample_time, new_events, board, state.dispatcher, live_calls, threshold, roadway)
                         cv2.putText(annotated, "AEROGUARD · HUMAN REVIEW", (14, 28), cv2.FONT_HERSHEY_SIMPLEX, .65, (240, 247, 252), 2, cv2.LINE_AA)
@@ -216,7 +231,7 @@ def live_panel():
                             st.session_state.live_frame_jpeg = encoded.tobytes()
                         new_alerts = st.session_state.live_analyzer.alerts[len(st.session_state.live_alerts):]
                         for alert in new_alerts:
-                            evidence_path = OUTPUTS / f"live_review_track_{alert['track_id']}_{st.session_state.live_frames}.jpg"
+                            evidence_path = OUTPUTS / f"live_review_track_{alert['track_id']}_{uuid4().hex}.jpg"
                             cv2.imwrite(str(evidence_path), annotated)
                             alert["evidence_path"] = str(evidence_path)
                             alert["evidence"] += f" A review frame was saved as {evidence_path.name}."
@@ -234,7 +249,7 @@ def live_panel():
         st.caption("Waiting for you to select and share the window containing the mirrored phone video.")
 
     if st.session_state.get("live_frame_jpeg"):
-        st.image(st.session_state.live_frame_jpeg, caption="Latest sampled frame with vehicle detections and tracking IDs", use_container_width=True)
+        st.image(st.session_state.live_frame_jpeg, caption="Latest sampled frame with vehicle detections and tracking IDs", width="stretch")
         cols = st.columns(5)
         cols[0].metric("VEHICLES IN VIEW", sum(st.session_state.live_current_counts.values()))
         cols[1].metric("UNIQUE TRACKS", len(st.session_state.live_ids))
@@ -268,6 +283,7 @@ st.markdown("## Analyze a recorded clip")
 st.caption("Upload an MP4 or MOV for aerial vehicle detection. Recorded clips are screened at about 8 frames per second to finish sooner; very brief events between samples can be missed.")
 uploaded = st.file_uploader("Select road footage", type=["mp4", "mov"], help="Upload a recorded MP4 or MOV video. Processing runs locally.")
 if uploaded:
+    upload_id = uploaded.file_id
     suffix = Path(uploaded.name).suffix.lower()
     temp_path = None
     try:
@@ -282,16 +298,21 @@ if uploaded:
             st.video(uploaded)
         with right:
             st.markdown("#### Annotated output")
-            if "result" in st.session_state and st.session_state.get("source_name") == uploaded.name:
+            if "result" in st.session_state and state.get("source_id") == upload_id:
                 out = st.session_state.result["output_path"]
                 if Path(out).exists():
                     st.video(out)
             else:
                 st.markdown("<div class='video-placeholder'>ANNOTATED PLAYBACK<br><span>Run analysis to generate review footage</span></div>", unsafe_allow_html=True)
-        if st.button("▶  Analyze footage", type="primary", use_container_width=True):
+        def pause_live_capture():
+            if native:
+                state.scrcpy_enabled = False
+
+        if st.button("▶  Analyze footage", type="primary", width="stretch", on_click=pause_live_capture,
+                     disabled=state.traffic.alarm or (not native and state.get("live_sharing", False))):
             progress = st.progress(0, text="Initializing aerial vehicle model…")
             status = st.empty()
-            output_path = OUTPUTS / f"{Path(uploaded.name).stem}_annotated.mp4"
+            output_path = OUTPUTS / f"{Path(uploaded.name).stem}_{uuid4().hex[:10]}_annotated.mp4"
             try:
                 detector = VehicleDetector()
                 state.traffic = TrafficRun()
@@ -300,10 +321,14 @@ if uploaded:
                     state.traffic.update(frame,observations,t,alerts,board,state.dispatcher,live_calls,threshold,roadway)
                 result = detector.process_video(temp_path, output_path, sample_callback=process_sample, progress_callback=lambda pct, msg: (progress.progress(pct, text=msg), status.caption(msg)))
                 st.session_state.result = result
-                st.session_state.source_name = uploaded.name
+                state.source_id = upload_id
+                if not state.traffic.alarm:
+                    board.send("R", state.traffic.em.elapsed)
                 progress.progress(100, text="Analysis complete")
                 st.rerun()
             except Exception as exc:
+                if not state.traffic.alarm:
+                    board.send("R", state.traffic.em.elapsed)
                 st.error(f"Analysis could not be completed: {exc}")
                 st.caption("Check that the uploaded video is readable and the model dependencies are installed.")
     except ValueError as exc:
@@ -312,7 +337,7 @@ if uploaded:
         if temp_path and temp_path.exists():
             temp_path.unlink(missing_ok=True)
 
-if "result" in st.session_state:
+if uploaded and state.get("source_id") == upload_id and "result" in state:
     result = st.session_state.result
     st.markdown("## Analysis overview")
     render_summary(result)
@@ -322,5 +347,3 @@ if "result" in st.session_state:
 else:
     st.markdown("## Ready for a mission")
     st.markdown("<div class='empty-state'><div class='empty-icon'>⌁</div><b>No footage analyzed yet</b><p>Upload recorded road footage above to detect, track, and review vehicle activity.</p></div>", unsafe_allow_html=True)
-
-
