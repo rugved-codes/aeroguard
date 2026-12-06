@@ -14,7 +14,7 @@ AeroGuard samples a shared Mac window containing the mirrored phone feed, or pro
 
 ## How it works
 
-1. Show the phone’s drone video in a Mac app window.
+1. Show the phone’s drone video in a Mac/Windows app window.
 2. In AeroGuard, choose **Share video window** and select the app window showing the phone feed. Allow macOS screen recording if prompted.
 3. AeroGuard samples the shared window locally at up to four frames per second. The aerial model detects cars, trucks, buses, vans, and combined bicycle/motorcycle objects; ByteTrack maintains IDs between samples.
 4. The dashboard shows the latest annotated image, vehicles in the current sample, session counts, confidence summary, and potential stationary-vehicle, abrupt-stop, or close-interaction flags. Review evidence images are saved under `outputs/`.
@@ -107,7 +107,7 @@ AeroGuard does not operate the drone or determine that a collision happened. Use
 ## Screenshots and demo
 
 - Screenshots: _Add screenshots here._
-- Demo video: _Add a link here._
+- Demo video: https://www.youtube.com/watch?v=wI2W8-XvqP8
 
 ## License
 
