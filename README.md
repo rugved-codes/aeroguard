@@ -1,5 +1,8 @@
 # AeroGuard
 
+[![Hack the Ridge 2026 | #1](https://img.shields.io/badge/🏆_Hack_the_Ridge_2026-%231-EAB308?style=flat-square&logo=devpost&logoColor=EAB308&labelColor=111613)](https://devpost.com/software/aeroguard-6clr4u)
+
+
 **Aerial traffic intelligence for human review.** AeroGuard is a local-first demo dashboard that can analyze a phone video stream mirrored in a Mac app window or process a recorded road video. It tracks vehicles and screens for potential situations that may merit a closer look.
 
 > AeroGuard produces screening signals, not confirmed accident findings. Every alert requires human verification.
